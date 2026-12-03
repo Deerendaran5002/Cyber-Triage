@@ -1,0 +1,5 @@
+git init
+git add .
+git status        # confirm .venv is NOT listed
+git commit -m "Initial commit: CyberTrace hackathon project"
+git branch -M main
