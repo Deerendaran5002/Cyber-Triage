@@ -1,0 +1,5 @@
+timestamp,src_ip,dst_ip,dst_port,domain,process
+2026-12-03T09:10:00+05:30,10.0.0.5,142.250.0.1,443,google.com,C:\Program Files\Chrome\chrome.exe
+2026-12-03T10:20:00+05:30,10.0.0.7,203.0.113.50,4444,,C:\Users\Public\svch0st.exe
+2026-12-03T10:21:30+05:30,10.0.0.7,198.51.100.9,80,evil-demo.example,C:\Users\Public\svch0st.exe
+2026-12-03T10:22:00+05:30,10.0.0.7,10.0.0.1,445,,schtasks /create /tn Updater /tr C:\Users\Public\svch0st.exe

@@ -1,0 +1,5 @@
+[
+  {"indicator_type": "ip", "value": "203.0.113.50", "description": "DEMO IOC: test C2 address"},
+  {"indicator_type": "domain", "value": "evil-demo.example", "description": "DEMO IOC: test malicious domain"},
+  {"indicator_type": "path", "value": "c:\\users\\public\\svch0st.exe", "description": "DEMO IOC: test masquerading binary"}
+]

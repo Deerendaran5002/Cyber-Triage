@@ -1,0 +1,9 @@
+2026-12-03T10:15:01+05:30 srv1 sshd[101]: Failed password for admin from 203.0.113.50 port 4001 ssh2
+2026-12-03T10:15:09+05:30 srv1 sshd[101]: Failed password for admin from 203.0.113.50 port 4002 ssh2
+2026-12-03T10:15:17+05:30 srv1 sshd[101]: Failed password for root from 203.0.113.50 port 4003 ssh2
+2026-12-03T10:15:25+05:30 srv1 sshd[101]: Failed password for root from 203.0.113.50 port 4004 ssh2
+2026-12-03T10:15:33+05:30 srv1 sshd[101]: Failed password for admin from 203.0.113.50 port 4005 ssh2
+2026-12-03T10:15:41+05:30 srv1 sshd[101]: Failed password for admin from 203.0.113.50 port 4006 ssh2
+2026-12-03T10:16:02+05:30 srv1 sshd[101]: Accepted password for admin from 203.0.113.50 port 4007 ssh2
+2026-12-03T09:02:11+05:30 srv1 sshd[090]: Accepted password for priya from 10.0.0.5 port 5100 ssh2
+2026-12-03T09:40:30+05:30 srv1 sshd[095]: Failed password for priya from 10.0.0.5 port 5101 ssh2

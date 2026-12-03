@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cyber Triage</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;background:#f4f6fa;color:#1c2333}
+  header{background:#1c2a48;color:#fff;padding:12px 20px;display:flex;justify-content:space-between;align-items:center}
+  header h1{font-size:18px;margin:0} header input{margin-left:6px}
+  main{max-width:1100px;margin:16px auto;padding:0 12px}
+  section{background:#fff;border:1px solid #d9deea;border-radius:8px;padding:14px 16px;margin-bottom:14px}
+  h2{font-size:15px;margin:0 0 10px}
+  input,select,textarea,button{font:inherit;padding:6px 8px;margin:2px 4px 2px 0}
+  button{cursor:pointer;background:#2b5cd6;color:#fff;border:0;border-radius:5px}
+  button.sec{background:#e3e8f4;color:#1c2333}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th,td{border-bottom:1px solid #e3e7f0;padding:6px 8px;text-align:left;vertical-align:top}
+  th{background:#eef1f8} tr.row{cursor:pointer} tr.row:hover{background:#f0f4ff}
+  .sev{padding:1px 8px;border-radius:10px;font-size:12px;color:#fff}
+  .High{background:#c62828}.Medium{background:#e08a00}.Low{background:#5b7a99}
+  .mono{font-family:ui-monospace,Menlo,monospace;font-size:12px;word-break:break-all}
+  #msg{padding:8px 12px;border-radius:6px;margin-bottom:12px;display:none}
+  #msg.ok{background:#e4f5e8;display:block}#msg.bad{background:#fde7e7;display:block}
+  .cards{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+  .card{background:#eef1f8;border-radius:6px;padding:8px 14px;min-width:90px}
+  .card b{font-size:20px;display:block}
+  .note{font-size:12px;color:#5a6479}
+  #detail{background:#f8f9fd;border:1px dashed #b8c1d9;border-radius:6px;padding:10px;margin-top:10px;display:none}
+  .tag{font-size:11px;background:#e3e8f4;border-radius:4px;padding:1px 6px;margin-left:4px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Cyber Triage &ndash; Digital Forensics (demo)</h1>
+  <label>Operator <input id="op" value="examiner" size="12"></label>
+</header>
+<main>
+  <div id="msg"></div>
+
+  <section>
+    <h2>1. Case</h2>
+    <input id="cid" placeholder="Case ID (e.g. CASE-001)">
+    <input id="ctitle" placeholder="Title">
+    <input id="cexam" placeholder="Examiner">
+    <input id="cnotes" placeholder="Notes" size="30">
+    <button id="bcreate">Create case</button>
+    <div style="margin-top:6px">Open case:
+      <select id="caseSel"></select>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Evidence</h2>
+    <input type="file" id="file" accept=".log,.txt,.csv">
+    <input id="source" placeholder="Source (e.g. lab sample)">
+    <button id="bupload">Import evidence</button>
+    <p class="note">Supported: authentication logs (.log/.txt) and network CSV (.csv). Originals are stored read-only; analysis runs on a copy.</p>
+    <table id="evTable"></table>
+  </section>
+
+  <section>
+    <h2>3. Summary</h2>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <section>
+    <h2>4. Findings <span class="note">(heuristic alerts for review, not verdicts)</span></h2>
+    <select id="fsev"><option value="">All severities</option><option>High</option><option>Medium</option><option>Low</option></select>
+    <select id="fstat"><option value="">All review states</option><option>Needs Review</option><option>Confirmed</option><option>Dismissed</option><option>False Positive</option></select>
+    <input id="fq" placeholder="Search value, rule, text">
+    <button class="sec" id="bfilter">Apply</button>
+    <table id="fTable"></table>
+    <div id="detail"></div>
+  </section>
+
+  <section>
+    <h2>5. Timeline</h2>
+    <table id="tlTable"></table>
+  </section>
+
+  <section>
+    <h2>6. Reports</h2>
+    <a id="rPdf" target="_blank"><button class="sec">PDF</button></a>
+    <a id="rJson" target="_blank"><button class="sec">JSON</button></a>
+    <a id="rCsv" target="_blank"><button class="sec">CSV</button></a>
+  </section>
+
+  <section>
+    <h2>7. Audit trail</h2>
+    <table id="auTable"></table>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let caseId = null, findings = [];
+
+async function api(path, opt = {}) {
+  opt.headers = Object.assign({"X-Operator": $("op").value || "examiner"}, opt.headers || {});
+  const r = await fetch(path, opt);
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+function msg(t, bad) { const m = $("msg"); m.textContent = t; m.className = bad ? "bad" : "ok"; }
+function run(fn) { return async (...a) => { try { await fn(...a); } catch (e) { msg(e.message, true); } }; }
+const sev = s => s ? `<span class="sev ${esc(s)}">${esc(s)}</span>` : "-";
+
+async function loadCases(select) {
+  const cases = await api("/api/cases");
+  $("caseSel").innerHTML = '<option value="">-- choose --</option>' +
+    cases.map(c => `<option value="${esc(c.case_id)}">${esc(c.case_id)} - ${esc(c.title)}</option>`).join("");
+  if (select) $("caseSel").value = select;
+}
+async function createCase() {
+  const c = await api("/api/cases", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({case_id: $("cid").value, title: $("ctitle").value, examiner: $("cexam").value, notes: $("cnotes").value})});
+  msg("Case " + c.case_id + " created");
+  await loadCases(c.case_id); await openCase(c.case_id);
+}
+async function openCase(id) {
+  caseId = id || null;
+  $("rPdf").href = $("rJson").href = $("rCsv").href = "#";
+  if (!caseId) return;
+  $("rPdf").href = `/api/cases/${caseId}/report.pdf`;
+  $("rJson").href = `/api/cases/${caseId}/report.json`;
+  $("rCsv").href = `/api/cases/${caseId}/report.csv`;
+  await refreshAll();
+}
+async function refreshAll() {
+  if (!caseId) return;
+  await Promise.all([loadEvidence(), loadSummary(), loadFindings(), loadTimeline(), loadAudit()]);
+}
+async function upload() {
+  if (!caseId) throw new Error("Open or create a case first");
+  const f = $("file").files[0]; if (!f) throw new Error("Choose a file first");
+  const fd = new FormData(); fd.append("file", f); fd.append("source", $("source").value);
+  const e = await api(`/api/cases/${caseId}/evidence`, {method: "POST", body: fd});
+  msg("Imported " + e.name + " (SHA-256 recorded)");
+  await refreshAll();
+}
+async function loadEvidence() {
+  const ev = await api(`/api/cases/${caseId}/evidence`);
+  $("evTable").innerHTML = "<tr><th>Name</th><th>Type</th><th>Size</th><th>SHA-256</th><th>Imported</th><th>Integrity</th><th></th></tr>" +
+    ev.map(e => `<tr><td>${esc(e.name)}</td><td>${esc(e.type)}</td><td>${esc(e.size)}</td><td class="mono">${esc(e.sha256)}</td>
+      <td>${esc(e.imported_at)}<br>by ${esc(e.imported_by)}</td><td>${esc(e.integrity_status)}</td>
+      <td><button data-an="${Number(e.evidence_id)}">Analyze</button></td></tr>`).join("");
+  document.querySelectorAll("[data-an]").forEach(b => b.onclick = run(async () => {
+    const a = await api(`/api/evidence/${b.dataset.an}/analyze`, {method: "POST"});
+    msg(`Analysis done: ${a.artifacts_parsed} artifacts, ${a.findings_total} findings, integrity ${a.integrity_status}` + (a.warning ? " - " + a.warning : ""), !!a.warning);
+    await refreshAll();
+  }));
+}
+async function loadSummary() {
+  const s = await api(`/api/cases/${caseId}/summary`), v = s.findings_by_severity;
+  const card = (n, l) => `<div class="card"><b>${esc(n)}</b>${esc(l)}</div>`;
+  $("cards").innerHTML = card(s.evidence_count, "evidence") + card(s.artifact_count, "artifacts") +
+    card(v.High, "High") + card(v.Medium, "Medium") + card(v.Low, "Low") +
+    Object.entries(s.findings_by_artifact_type).map(([k, n]) => card(n, k)).join("");
+}
+async function loadFindings() {
+  const p = new URLSearchParams({severity: $("fsev").value, status: $("fstat").value, q: $("fq").value});
+  findings = await api(`/api/cases/${caseId}/findings?` + p);
+  $("fTable").innerHTML = "<tr><th>Severity</th><th>Score</th><th>Type</th><th>Value</th><th>Source</th><th>Time</th><th>Review</th></tr>" +
+    findings.map((f, i) => `<tr class="row" data-i="${i}"><td>${sev(f.severity)}</td><td>${esc(f.score)}</td><td>${esc(f.artifact_type)}</td>
+      <td>${esc(f.value)}</td><td>${esc(f.evidence_name)}<br>${esc(f.record_offset)}</td><td>${esc(f.event_time)}${f.timezone_known ? "" : " (no tz)"}</td>
+      <td>${esc(f.review_status)}</td></tr>`).join("");
+  document.querySelectorAll("tr.row").forEach(r => r.onclick = () => showDetail(findings[r.dataset.i]));
+}
+function showDetail(f) {
+  const d = $("detail"); d.style.display = "block";
+  d.innerHTML = `<b>Finding #${Number(f.finding_id)}</b> ${sev(f.severity)} score ${esc(f.score)}
+    <span class="tag">${esc(f.basis)}</span><br><br>
+    <b>Observed data:</b> ${esc(f.artifact_type)} = ${esc(f.value)} (${esc(f.evidence_name)}, ${esc(f.record_offset)})<br>
+    <div class="mono">${esc(f.raw_line)}</div><br>
+    <b>Rules:</b> ${esc(f.rule_id)}<br><b>Score explanation:</b> ${esc(f.explanation)}<br><br>
+    <b>Analyst review:</b>
+    <select id="rs">${["Needs Review","Confirmed","Dismissed","False Positive"].map(s => `<option ${s === f.review_status ? "selected" : ""}>${s}</option>`).join("")}</select>
+    <input id="rn" size="40" placeholder="Examiner notes" value="${esc(f.examiner_notes)}">
+    <button id="rsave">Save</button>`;
+  $("rsave").onclick = run(async () => {
+    await api(`/api/findings/${Number(f.finding_id)}`, {method: "PATCH", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({review_status: $("rs").value, examiner_notes: $("rn").value})});
+    msg("Review saved"); await refreshAll();
+  });
+}
+async function loadTimeline() {
+  const t = await api(`/api/cases/${caseId}/timeline`);
+  $("tlTable").innerHTML = "<tr><th>Time</th><th>Type</th><th>Value</th><th>Source</th><th>Severity</th></tr>" +
+    t.map(e => `<tr><td>${esc(e.event_time || "unknown")}${e.event_time && !e.timezone_known ? " (no tz)" : ""}</td><td>${esc(e.type)}</td>
+      <td>${esc(e.value)}</td><td>${esc(e.evidence_name)}, ${esc(e.record_offset)}</td><td>${sev(e.severity)}</td></tr>`).join("");
+}
+async function loadAudit() {
+  const a = await api(`/api/cases/${caseId}/audit`);
+  $("auTable").innerHTML = "<tr><th>Time (UTC)</th><th>User</th><th>Action</th><th>Details</th></tr>" +
+    a.map(e => `<tr><td>${esc(e.ts)}</td><td>${esc(e.username)}</td><td>${esc(e.action)}</td><td class="mono">${esc(e.details)}</td></tr>`).join("");
+}
+
+$("bcreate").onclick = run(createCase);
+$("bupload").onclick = run(upload);
+$("bfilter").onclick = run(loadFindings);
+$("caseSel").onchange = run(() => openCase($("caseSel").value));
+run(() => loadCases())();
+</script>
+</body>
+</html>
